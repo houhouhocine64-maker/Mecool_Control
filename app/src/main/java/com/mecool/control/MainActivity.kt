@@ -20,14 +20,14 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val io = Executors.newSingleThreadExecutor()
-    private var adb: Dadb? = null
-    private var lang = 0
-    private lateinit var status: TextView
-    private val prefs by lazy { getSharedPreferences("p", MODE_PRIVATE) }
-    private fun t(ar: String, fr: String, en: String) = arrayOf(ar, fr, en)[lang]
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
+    internal val io = Executors.newSingleThreadExecutor()
+    internal var adb: Dadb? = null
+    internal var lang = 0
+    internal lateinit var status: TextView
+    internal val prefs by lazy { getSharedPreferences("p", MODE_PRIVATE) }
+    internal fun t(ar: String, fr: String, en: String) = arrayOf(ar, fr, en)[lang]
+    internal fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    internal fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         build()
     }
 
-    private fun bg(a: String, c: String) = StateListDrawable().apply {
+    internal fun bg(a: String, c: String) = StateListDrawable().apply {
         fun shape(focus: Boolean) = GradientDrawable(GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.parseColor(a), Color.parseColor(c))).apply {
             cornerRadius = dp(16).toFloat()
@@ -46,16 +46,23 @@ class MainActivity : Activity() {
         addState(intArrayOf(), shape(false))
     }
 
-    private fun button(label: String, a: String = "#283593", c: String = "#1565C0", run: () -> Unit) =
+    internal fun button(label: String, a: String = "#283593", c: String = "#1565C0", run: () -> Unit) =
         Button(this).apply {
             text = label; isAllCaps = false; textSize = 15f; setTextColor(Color.WHITE)
             background = bg(a, c); setPadding(dp(8), dp(12), dp(8), dp(12))
             setOnClickListener { run() }
+            stateListAnimator = null
+            setOnFocusChangeListener { v, f -> val z = if (f) 1.06f else 1f; v.animate().scaleX(z).scaleY(z).setDuration(120).start() }
         }
 
-    private fun build() {
+    internal fun build() {
         window.decorView.layoutDirection = if (lang == 0) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(20)) }
+        root.addView(TextView(this).apply {
+            text = "📺  Mecool Control"; textSize = 26f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0, dp(20), 0, dp(20))
+            background = bg("#4A148C", "#0277BD")
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         status = TextView(this).apply { textSize = 14f; setTextColor(Color.LTGRAY); setPadding(0, dp(8), 0, dp(8)) }
         status.text = if (adb == null) t("غير متصل", "Non connecté", "Not connected") else t("متصل", "Connecté", "Connected")
         root.addView(button("🔌 " + t("اتصال بالجهاز", "Connecter l’appareil", "Connect device"), "#00695C", "#00897B") { connect() })
@@ -63,6 +70,7 @@ class MainActivity : Activity() {
             lang = (lang + 1) % 3; prefs.edit().putInt("lang", lang).apply(); build()
         })
         root.addView(status)
+        root.addView(button("✨ " + t("متجر اللانشرات", "Boutique de launchers", "Launcher store"), "#AD1457", "#6A1B9A") { launcherStore() })
         val tools: List<Pair<String, () -> Unit>> = listOf(
             "⚡\n" + t("تسريع الحركات", "Accélérer les animations", "Faster animations") to { anim("0.5") },
             "🐢\n" + t("الحركات الافتراضية", "Animations normales", "Normal animations") to { anim("1") },
@@ -91,16 +99,20 @@ class MainActivity : Activity() {
             "🎮\n" + t("ريموت", "Télécommande", "Remote") to { remote() },
             "🏠\n" + t("تغيير الواجهة", "Changer de launcher", "Change launcher") to { launchers() },
             "↩️\n" + t("واجهة Google TV", "Restaurer Google TV", "Restore Google TV") to {
-                sh("pm enable com.google.android.apps.tv.launcherx; cmd package set-home-activity com.google.android.apps.tv.launcherx/.home.HomeActivity; input keyevent 3") },
+                sh("pm enable com.google.android.tungsten.setupwraith; pm enable com.google.android.apps.tv.launcherx; cmd package set-home-activity com.google.android.apps.tv.launcherx/.home.HomeActivity; input keyevent 3") },
             "🔄\n" + t("إعادة التشغيل", "Redémarrer", "Reboot") to {
                 confirm(t("إعادة التشغيل؟", "Redémarrer ?", "Reboot?")) { sh("reboot") } }
         )
+        val palette = listOf("#1565C0" to "#0D47A1", "#00897B" to "#004D40", "#6A1B9A" to "#4527A0", "#EF6C00" to "#BF360C", "#C2185B" to "#880E4F")
         val cols = if (resources.configuration.screenWidthDp >= 600) 4 else 2
         tools.chunked(cols).forEach { items ->
             val row = LinearLayout(this)
             for (i in 0 until cols) {
                 val item = items.getOrNull(i)
-                val v = if (item == null) View(this) else button(item.first, run = item.second)
+                val v = if (item == null) View(this) else run {
+                    val c = palette[tools.indexOf(item) % palette.size]
+                    button(item.first, c.first, c.second, item.second)
+                }
                 row.addView(v, LinearLayout.LayoutParams(0, dp(110), 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
             }
             root.addView(row)
@@ -108,7 +120,7 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#0D1225")); addView(root) })
     }
 
-    private fun job(work: (Dadb) -> String, done: (String) -> Unit = { show(it) }) {
+    internal fun job(work: (Dadb) -> String, done: (String) -> Unit = { show(it) }) {
         val d = adb ?: return show(t("اتصل بالجهاز أولاً", "Connectez d’abord l’appareil", "Connect first"))
         status.text = "⏳ …"
         io.execute {
@@ -119,11 +131,11 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun sh(cmd: String) = job({ val r = it.shell(cmd); (if (r.exitCode == 0) "✅\n" else "❌\n") + r.allOutput })
-    private fun anim(s: String) = sh(listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
+    internal fun sh(cmd: String) = job({ val r = it.shell(cmd); (if (r.exitCode == 0) "✅\n" else "❌\n") + r.allOutput })
+    internal fun anim(s: String) = sh(listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
         .joinToString("; ") { "settings put global $it $s" })
 
-    private fun connect() {
+    internal fun connect() {
         ask(t("عنوان IP (على التيفي بوكس نفسه: 127.0.0.1)", "Adresse IP (sur la box : 127.0.0.1)", "IP address (on the box: 127.0.0.1)"),
             prefs.getString("ip", "192.168.0.18")!!) { ip ->
             prefs.edit().putString("ip", ip).apply()
@@ -144,26 +156,26 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun show(s: String) { AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK", null).show() }
-    private fun confirm(s: String, ok: () -> Unit) {
+    internal fun show(s: String) { AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK", null).show() }
+    internal fun confirm(s: String, ok: () -> Unit) {
         AlertDialog.Builder(this).setMessage(s).setPositiveButton("OK") { _, _ -> ok() }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
-    private fun ask(title: String, value: String = "", ok: (String) -> Unit) {
+    internal fun ask(title: String, value: String = "", ok: (String) -> Unit) {
         val e = EditText(this).apply { setText(value); isSingleLine = true }
         AlertDialog.Builder(this).setTitle(title).setView(e)
             .setPositiveButton("OK") { _, _ -> val s = e.text.toString().trim(); if (s.isNotEmpty()) ok(s) }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
-    private fun pick(items: List<String>, ok: (String) -> Unit) {
+    internal fun pick(items: List<String>, ok: (String) -> Unit) {
         AlertDialog.Builder(this).setItems(items.toTypedArray()) { _, i -> ok(items[i]) }.show()
     }
-    private fun apps(ok: (String) -> Unit) = job({ d ->
+    internal fun apps(ok: (String) -> Unit) = job({ d ->
         d.shell("pm list packages -3").allOutput }) { out ->
         pick(out.lines().filter { it.startsWith("package:") }.map { it.substring(8).trim() }.filter { it != packageName }.sorted(), ok)
     }
 
-    private fun launchers() = job({ d ->
+    internal fun launchers() = job({ d ->
         d.shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME").allOutput }) { out ->
         val list = out.lines().map { it.trim() }.filter { "/" in it && " " !in it }
         pick(list) { c -> confirm(c) {
@@ -176,7 +188,7 @@ class MainActivity : Activity() {
         } }
     }
 
-    private fun shot() = job({ d ->
+    internal fun shot() = job({ d ->
         val remote = "/sdcard/mecool_shot.png"; val f = File(cacheDir, "shot.png")
         d.shell("screencap -p $remote"); d.pull(f, remote); d.shell("rm $remote"); f.path }) { path ->
         val bmp = BitmapFactory.decodeFile(path) ?: return@job show("❌")
@@ -187,7 +199,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("OK", null).show()
     }
 
-    private fun remote() {
+    internal fun remote() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_LTR }
         listOf(listOf("⬆️" to 19), listOf("⬅️" to 21, "OK" to 23, "➡️" to 22), listOf("⬇️" to 20),
             listOf("↩️" to 4, "🏠" to 3, "⏯️" to 85), listOf("🔉" to 25, "🔇" to 164, "🔊" to 24)).forEach { keys ->
@@ -201,7 +213,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setView(box).setNegativeButton("✖", null).show()
     }
 
-    private fun choose(code: Int) {
+    internal fun choose(code: Int) {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
         runCatching { startActivityForResult(i, code) }.onFailure {
             show(t("لا يوجد مدير ملفات على الجهاز", "Aucun sélecteur de fichiers", "No file picker available"))
